@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Chicago Pile-1 Visual Simulation</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 25px;
+      background: #f4efe6;
+      color: #222;
+    }
+
+    h2 {
+      margin-bottom: 5px;
+    }
+
+    .container {
+      display: flex;
+      gap: 30px;
+      align-items: flex-start;
+    }
+
+    .controls {
+      width: 280px;
+      background: #fff8ec;
+      border: 2px solid #5b4636;
+      padding: 15px;
+      border-radius: 8px;
+    }
+
+    .pile-area {
+      background: #ddd2bf;
+      border: 3px solid #5b4636;
+      padding: 20px;
+      border-radius: 10px;
+    }
+
+    canvas {
+      background: #c8b89e;
+      border: 2px solid #3f3024;
+    }
+
+    label {
+      font-weight: bold;
+    }
+
+    input {
+      width: 100%;
+    }
+
+    .note {
+      max-width: 850px;
+      margin-top: 20px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>Chicago Pile-1 Reactor Visual Simulation</h2>
+<p>A simplified visual model of CP-1’s graphite-and-uranium pile with cadmium control rods.</p>
+
+<div class="container">
+
+  <div class="controls">
+    <h3>Controls</h3>
+
+    <label>Control Rod Insertion: <span id="rodVal">50%</span></label>
+    <input type="range" id="rod" min="0" max="1" step="0.01" value="0.50">
+
+    <br><br>
+
+    <label>Neutron Activity: <span id="activityVal">Medium</span></label>
+    <input type="range" id="activity" min="0" max="1" step="0.01" value="0.50">
+
+    <br><br>
+
+    <p><b>k-effective:</b> <span id="keff">1.0000</span></p>
+    <p><b>Status:</b> <span id="status">Near critical</span></p>
+
+    <button onclick="scram()">SCRAM: Insert Rods</button>
+  </div>
+
+  <div class="pile-area">
+    <canvas id="pileCanvas" width="700" height="500"></canvas>
+  </div>
+
+</div>
+
+<div class="note">
+  <p>
+    CP-1 was not a modern pressure vessel reactor. It was a large pile of graphite blocks with uranium and uranium oxide
+    embedded throughout the structure. The real reactor was built under the stands of Stagg Field at the University of Chicago.
+    This display is a simplified cutaway-style visualization.
+  </p>
+</div>
+
+<script>
+const canvas = document.getElementById("pileCanvas");
+const ctx = canvas.getContext("2d");
+
+const rodSlider = document.getElementById("rod");
+const activitySlider = document.getElementById("activity");
+
+function drawPile() {
+  const rod = parseFloat(rodSlider.value);
+  const activity = parseFloat(activitySlider.value);
+
+  document.getElementById("rodVal").innerText = Math.round(rod * 100) + "%";
+
+  let base_k = 1.04;
+  let rod_penalty = 0.12 * rod;
+  let activity_effect = 0.04 * (activity - 0.5);
+  let k_eff = base_k + activity_effect - rod_penalty;
+
+  document.getElementById("keff").innerText = k_eff.toFixed(4);
+
+  let status = "Near critical";
+  if (k_eff < 0.995) status = "Subcritical";
+  if (k_eff > 1.005) status = "Supercritical";
+
+  document.getElementById("status").innerText = status;
+
+  if (activity < 0.33) {
+    document.getElementById("activityVal").innerText = "Low";
+  } else if (activity < 0.66) {
+    document.getElementById("activityVal").innerText = "Medium";
+  } else {
+    document.getElementById("activityVal").innerText = "High";
+  }
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Background room
+  ctx.fillStyle = "#b9aa91";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = "#6b5a45";
+  ctx.fillRect(0, 420, canvas.width, 80);
+
+  // Elliptical graphite pile outline
+  ctx.fillStyle = "#3d3a35";
+  ctx.beginPath();
+  ctx.ellipse(350, 260, 260, 175, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#1e1c19";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Graphite block grid inside pile
+  for (let y = 120; y <= 395; y += 28) {
+    for (let x = 120; x <= 580; x += 38) {
+      let dx = (x - 350) / 260;
+      let dy = (y - 260) / 175;
+
+      if (dx * dx + dy * dy <= 1) {
+        ctx.fillStyle = "#2f2f2b";
+        ctx.fillRect(x, y, 34, 24);
+
+        ctx.strokeStyle = "#555046";
+        ctx.strokeRect(x, y, 34, 24);
+
+        // Uranium lumps in some graphite blocks
+        if ((x + y) % 3 === 0) {
+          ctx.fillStyle = "#8a7a4f";
+          ctx.beginPath();
+          ctx.arc(x + 17, y + 12, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  // Wooden frame/scaffolding look
+  ctx.strokeStyle = "#7a4d25";
+  ctx.lineWidth = 5;
+  ctx.strokeRect(85, 90, 530, 335);
+
+  ctx.beginPath();
+  ctx.moveTo(85, 90);
+  ctx.lineTo(40, 430);
+  ctx.moveTo(615, 90);
+  ctx.lineTo(660, 430);
+  ctx.stroke();
+
+  // Cadmium control rods
+  let rodDepth = 60 + rod * 260;
+
+  for (let i = 0; i < 3; i++) {
+    let x = 270 + i * 80;
+
+    ctx.fillStyle = "#111";
+    ctx.fillRect(x, 40, 16, rodDepth);
+
+    ctx.fillStyle = "#d0d0d0";
+    ctx.fillRect(x - 5, 30, 26, 14);
+
+    ctx.fillStyle = "#222";
+    ctx.fillText("Cd rod", x - 12, 25);
+  }
+
+  // Neutron dots
+  let neutronCount = Math.floor(25 + activity * 80);
+
+  for (let i = 0; i < neutronCount; i++) {
+    let angle = Math.random() * Math.PI * 2;
+    let radius = Math.sqrt(Math.random());
+    let x = 350 + Math.cos(angle) * radius * 235;
+    let y = 260 + Math.sin(angle) * radius * 150;
+
+    ctx.fillStyle = "rgba(255, 220, 80, 0.85)";
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255, 240, 150, 0.35)";
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Labels
+  ctx.fillStyle = "#111";
+  ctx.font = "16px Arial";
+  ctx.fillText("Graphite moderator blocks", 30, 35);
+  ctx.fillText("Uranium / uranium oxide lumps", 30, 58);
+  ctx.fillText("Cadmium control rods", 470, 35);
+  ctx.fillText("Wooden support frame", 470, 455);
+
+  // Simple legend
+  ctx.fillStyle = "#2f2f2b";
+  ctx.fillRect(35, 445, 25, 15);
+  ctx.fillStyle = "#111";
+  ctx.fillText("Graphite", 70, 458);
+
+  ctx.fillStyle = "#8a7a4f";
+  ctx.beginPath();
+  ctx.arc(165, 452, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#111";
+  ctx.fillText("Uranium", 180, 458);
+
+  ctx.fillStyle = "rgba(255, 220, 80, 0.85)";
+  ctx.beginPath();
+  ctx.arc(275, 452, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#111";
+  ctx.fillText("Neutrons", 290, 458);
+}
+
+function scram() {
+  rodSlider.value = 1.0;
+  drawPile();
+}
+
+rodSlider.addEventListener("input", drawPile);
+activitySlider.addEventListener("input", drawPile);
+
+setInterval(drawPile, 600);
+drawPile();
+</script>
+
+</body>
+</html>
